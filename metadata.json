@@ -1,0 +1,5 @@
+{
+  "name": "SWS - Senegal Web Services",
+  "description": "A distributed cloud hosting platform leveraging personal computers as nodes. Features a hypervisor installer and network mesh management.",
+  "requestFramePermissions": []
+}
