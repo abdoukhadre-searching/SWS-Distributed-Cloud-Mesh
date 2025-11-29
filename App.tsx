@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, PlusCircle, Globe, Terminal, Network, LogIn } from './components/Icons';
+import { LayoutDashboard, PlusCircle, Globe, Terminal, Network, LogIn, ShoppingBag } from './components/Icons';
 import Dashboard from './components/Dashboard';
 import Installer from './components/Installer';
 import Architecture from './components/Architecture';
 import Landing from './components/Landing';
+import Marketplace from './components/Marketplace';
 import { Node, NodeStatus } from './types';
 
 // Mock Data
@@ -48,11 +49,10 @@ const INITIAL_NODES: Node[] = [
 
 const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [view, setView] = useState<'dashboard' | 'installer' | 'architecture'>('dashboard');
+  const [view, setView] = useState<'dashboard' | 'installer' | 'architecture' | 'marketplace'>('dashboard');
   const [nodes, setNodes] = useState<Node[]>(INITIAL_NODES);
 
   const handleInstallerComplete = () => {
-    // Add a mock new node
     const newNode: Node = {
       id: `SWS-DKR-${Math.floor(Math.random() * 1000)}`,
       name: 'New-Node-Admin',
@@ -69,13 +69,35 @@ const App: React.FC = () => {
     setView('dashboard');
   };
 
+  const handleMarketplaceDeploy = (nodeId: string, appName: string, cost: number) => {
+    setNodes(prevNodes => prevNodes.map(node => {
+      if (node.id === nodeId) {
+        return {
+          ...node,
+          hostedApps: node.hostedApps + 1,
+          stats: {
+             ...node.stats,
+             cpuUsage: Math.min(100, node.stats.cpuUsage + 10), // Simulate load increase
+             ramUsage: Math.min(100, node.stats.ramUsage + 15)
+          }
+        };
+      }
+      return node;
+    }));
+    // Could also deduct balance here
+    alert(`Successfully deployed ${appName} to ${nodeId}. 
+    
+    Credits deducted: ${cost} FCFA.
+    Redirecting to Dashboard...`);
+    setView('dashboard');
+  };
+
   if (!isAuthenticated) {
     return <Landing onLogin={() => setIsAuthenticated(true)} />;
   }
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] text-gray-200 font-sans flex flex-col animate-fade-in">
-      {/* Navbar */}
       <header className="h-16 border-b border-gray-800 bg-[#141414] flex items-center justify-between px-6 sticky top-0 z-50">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 px-8 bg-sws-orange rounded flex items-center justify-center font-bold text-black text-xl shadow-[0_0_15px_rgba(255,153,0,0.3)]">
@@ -90,59 +112,42 @@ const App: React.FC = () => {
         <nav className="flex items-center gap-2 bg-black/30 p-1 rounded-lg border border-gray-800">
            <button 
              onClick={() => setView('dashboard')}
-             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${
-               view === 'dashboard' 
-                 ? 'bg-gray-800 text-white shadow-inner' 
-                 : 'text-gray-500 hover:text-gray-300'
-             }`}
+             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${view === 'dashboard' ? 'bg-gray-800 text-white shadow-inner' : 'text-gray-500 hover:text-gray-300'}`}
            >
-             <LayoutDashboard size={16} />
-             Overview
+             <LayoutDashboard size={16} /> Overview
            </button>
            <button 
              onClick={() => setView('architecture')}
-             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${
-               view === 'architecture' 
-                 ? 'bg-gray-800 text-white shadow-inner' 
-                 : 'text-gray-500 hover:text-gray-300'
-             }`}
+             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${view === 'architecture' ? 'bg-gray-800 text-white shadow-inner' : 'text-gray-500 hover:text-gray-300'}`}
            >
-             <Network size={16} />
-             Topology
+             <Network size={16} /> Topology
+           </button>
+           <button 
+             onClick={() => setView('marketplace')}
+             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${view === 'marketplace' ? 'bg-gray-800 text-white shadow-inner' : 'text-gray-500 hover:text-gray-300'}`}
+           >
+             <ShoppingBag size={16} /> Marketplace
            </button>
            <button 
              onClick={() => setView('installer')}
-             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${
-               view === 'installer' 
-                 ? 'bg-sws-orange text-black shadow-[0_0_10px_rgba(255,153,0,0.4)]' 
-                 : 'text-gray-500 hover:text-gray-300'
-             }`}
+             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${view === 'installer' ? 'bg-sws-orange text-black shadow-[0_0_10px_rgba(255,153,0,0.4)]' : 'text-gray-500 hover:text-gray-300'}`}
            >
-             <PlusCircle size={16} />
-             Add Node
+             <PlusCircle size={16} /> Add Node
            </button>
         </nav>
 
         <div className="flex items-center gap-4 text-xs font-mono text-gray-500">
-           <div className="flex items-center gap-1">
-             <Globe size={14} className="text-blue-500" />
-             <span>Region: SN-DKR-1</span>
-           </div>
-           <button onClick={() => setIsAuthenticated(false)} className="hover:text-white transition-colors" title="Logout">
-              <LogIn size={14} className="rotate-180"/>
-           </button>
+           <div className="flex items-center gap-1"><Globe size={14} className="text-blue-500" /><span>Region: SN-DKR-1</span></div>
+           <button onClick={() => setIsAuthenticated(false)} className="hover:text-white transition-colors" title="Logout"><LogIn size={14} className="rotate-180"/></button>
         </div>
       </header>
 
-      {/* Main Area */}
       <main className="flex-1 overflow-auto relative">
-        <div className="absolute inset-0 z-0 opacity-5 pointer-events-none" 
-             style={{ backgroundImage: 'radial-gradient(circle at 50% 50%, #FF9900 0%, transparent 50%)' }}>
-        </div>
-        
+        <div className="absolute inset-0 z-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 50% 50%, #FF9900 0%, transparent 50%)' }}></div>
         <div className="relative z-10 w-full mx-auto">
            {view === 'dashboard' && <div className="max-w-7xl mx-auto py-8"><Dashboard nodes={nodes} /></div>}
            {view === 'architecture' && <Architecture nodes={nodes} />}
+           {view === 'marketplace' && <Marketplace nodes={nodes} onDeploy={handleMarketplaceDeploy} />}
            {view === 'installer' && <div className="max-w-7xl mx-auto py-8 px-6 mt-12"><Installer onComplete={handleInstallerComplete} /></div>}
         </div>
       </main>
