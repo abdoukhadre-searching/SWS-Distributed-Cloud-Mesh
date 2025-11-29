@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, PlusCircle, Globe, Terminal } from './components/Icons';
+import { LayoutDashboard, PlusCircle, Globe, Terminal, Network, LogIn } from './components/Icons';
 import Dashboard from './components/Dashboard';
 import Installer from './components/Installer';
+import Architecture from './components/Architecture';
+import Landing from './components/Landing';
 import { Node, NodeStatus } from './types';
 
 // Mock Data
@@ -12,7 +14,7 @@ const INITIAL_NODES: Node[] = [
     owner: 'Moussa D.',
     location: 'Dakar, Plateau',
     status: NodeStatus.ONLINE,
-    specs: { cpu: 'Ryzen 7', ramTotal: '32GB', isHypervisorInstalled: true },
+    specs: { cpu: 'Ryzen 7', ramTotal: '32GB', isHypervisorInstalled: true, hypervisorType: 'firecracker' },
     stats: { cpuUsage: 45, ramUsage: 60, diskUsage: 30, temperature: 65 },
     network: { latency: 24, uploadSpeed: 50, downloadSpeed: 100, connectionType: 'Ethernet', ipAddress: '192.168.1.10', isTunnelActive: true },
     earnings: { today: 450, total: 12500, ratePerHour: 25, lastPayoutDate: '2023-10-01' },
@@ -24,7 +26,7 @@ const INITIAL_NODES: Node[] = [
     owner: 'Cyber Alpha',
     location: 'Saint-Louis',
     status: NodeStatus.UNSTABLE,
-    specs: { cpu: 'Intel i5', ramTotal: '16GB', isHypervisorInstalled: true },
+    specs: { cpu: 'Intel i5', ramTotal: '16GB', isHypervisorInstalled: true, hypervisorType: 'kvm' },
     stats: { cpuUsage: 89, ramUsage: 92, diskUsage: 80, temperature: 78 },
     network: { latency: 120, uploadSpeed: 10, downloadSpeed: 25, connectionType: 'WiFi', ipAddress: '10.0.0.5', isTunnelActive: true },
     earnings: { today: 120, total: 3400, ratePerHour: 15, lastPayoutDate: '2023-09-28' },
@@ -36,7 +38,7 @@ const INITIAL_NODES: Node[] = [
     owner: 'Fatima S.',
     location: 'Mbour',
     status: NodeStatus.ONLINE,
-    specs: { cpu: 'M2 Silicon', ramTotal: '16GB', isHypervisorInstalled: true },
+    specs: { cpu: 'M2 Silicon', ramTotal: '16GB', isHypervisorInstalled: true, hypervisorType: 'qemu' },
     stats: { cpuUsage: 12, ramUsage: 40, diskUsage: 15, temperature: 45 },
     network: { latency: 15, uploadSpeed: 200, downloadSpeed: 200, connectionType: 'WiFi', ipAddress: '172.16.0.4', isTunnelActive: true },
     earnings: { today: 600, total: 45000, ratePerHour: 35, lastPayoutDate: '2023-10-05' },
@@ -45,7 +47,8 @@ const INITIAL_NODES: Node[] = [
 ];
 
 const App: React.FC = () => {
-  const [view, setView] = useState<'dashboard' | 'installer'>('dashboard');
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [view, setView] = useState<'dashboard' | 'installer' | 'architecture'>('dashboard');
   const [nodes, setNodes] = useState<Node[]>(INITIAL_NODES);
 
   const handleInstallerComplete = () => {
@@ -56,7 +59,7 @@ const App: React.FC = () => {
       owner: 'You',
       location: 'Localhost',
       status: NodeStatus.ONLINE,
-      specs: { cpu: 'Detected', ramTotal: 'Detected', isHypervisorInstalled: true },
+      specs: { cpu: 'Detected', ramTotal: 'Detected', isHypervisorInstalled: true, hypervisorType: 'firecracker' },
       stats: { cpuUsage: 5, ramUsage: 10, diskUsage: 2, temperature: 40 },
       network: { latency: 5, uploadSpeed: 500, downloadSpeed: 500, connectionType: 'Ethernet', ipAddress: '127.0.0.1', isTunnelActive: true },
       earnings: { today: 0, total: 0, ratePerHour: 20, lastPayoutDate: '-' },
@@ -66,8 +69,12 @@ const App: React.FC = () => {
     setView('dashboard');
   };
 
+  if (!isAuthenticated) {
+    return <Landing onLogin={() => setIsAuthenticated(true)} />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#0f0f0f] text-gray-200 font-sans flex flex-col">
+    <div className="min-h-screen bg-[#0f0f0f] text-gray-200 font-sans flex flex-col animate-fade-in">
       {/* Navbar */}
       <header className="h-16 border-b border-gray-800 bg-[#141414] flex items-center justify-between px-6 sticky top-0 z-50">
         <div className="flex items-center gap-3">
@@ -93,6 +100,17 @@ const App: React.FC = () => {
              Overview
            </button>
            <button 
+             onClick={() => setView('architecture')}
+             className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${
+               view === 'architecture' 
+                 ? 'bg-gray-800 text-white shadow-inner' 
+                 : 'text-gray-500 hover:text-gray-300'
+             }`}
+           >
+             <Network size={16} />
+             Topology
+           </button>
+           <button 
              onClick={() => setView('installer')}
              className={`flex items-center gap-2 px-4 py-2 rounded text-sm font-medium transition-all ${
                view === 'installer' 
@@ -110,10 +128,9 @@ const App: React.FC = () => {
              <Globe size={14} className="text-blue-500" />
              <span>Region: SN-DKR-1</span>
            </div>
-           <div className="flex items-center gap-1">
-             <Terminal size={14} className="text-green-500" />
-             <span>Mesh: Active</span>
-           </div>
+           <button onClick={() => setIsAuthenticated(false)} className="hover:text-white transition-colors" title="Logout">
+              <LogIn size={14} className="rotate-180"/>
+           </button>
         </div>
       </header>
 
@@ -123,14 +140,10 @@ const App: React.FC = () => {
              style={{ backgroundImage: 'radial-gradient(circle at 50% 50%, #FF9900 0%, transparent 50%)' }}>
         </div>
         
-        <div className="relative z-10 max-w-7xl mx-auto py-8">
-           {view === 'dashboard' ? (
-             <Dashboard nodes={nodes} />
-           ) : (
-             <div className="mt-12 px-6">
-                <Installer onComplete={handleInstallerComplete} />
-             </div>
-           )}
+        <div className="relative z-10 w-full mx-auto">
+           {view === 'dashboard' && <div className="max-w-7xl mx-auto py-8"><Dashboard nodes={nodes} /></div>}
+           {view === 'architecture' && <Architecture nodes={nodes} />}
+           {view === 'installer' && <div className="max-w-7xl mx-auto py-8 px-6 mt-12"><Installer onComplete={handleInstallerComplete} /></div>}
         </div>
       </main>
     </div>

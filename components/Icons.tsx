@@ -19,7 +19,18 @@ import {
   Wallet,
   Banknote,
   TrendingUp,
-  CreditCard
+  CreditCard,
+  Database,
+  Lock,
+  CloudRain,
+  Network,
+  Box,
+  Fingerprint,
+  ArrowRight,
+  LogIn,
+  UserPlus,
+  Globe2,
+  Check
 } from 'lucide-react';
 
 export { 
@@ -43,5 +54,16 @@ export {
   Wallet,
   Banknote,
   TrendingUp,
-  CreditCard
+  CreditCard,
+  Database,
+  Lock,
+  CloudRain,
+  Network,
+  Box,
+  Fingerprint,
+  ArrowRight,
+  LogIn,
+  UserPlus,
+  Globe2,
+  Check
 };

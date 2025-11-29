@@ -39,6 +39,7 @@ wss.on('connection', (ws, req) => {
           status: 'ONLINE',
           joinedAt: new Date(),
           stats: {},
+          hostedApps: 0, // Initial app count
           socket: ws 
         });
         console.log(`✅ NODE REJOINT: ${data.name} (${nodeId})`);
@@ -69,7 +70,11 @@ wss.on('connection', (ws, req) => {
     if (nodeId) {
       console.log(`⚠️ NODE PERDU: ${nodeId}`);
       if (nodes.has(nodeId)) {
-          nodes.get(nodeId).status = 'OFFLINE';
+          // Mark the node as OFFLINE instead of removing it, 
+          // so we keep the history/earnings data for the dashboard.
+          const node = nodes.get(nodeId);
+          node.status = 'OFFLINE';
+          node.socket = null; // Clean up the socket reference
       }
     }
   });
@@ -85,31 +90,64 @@ app.get('/api/nodes', (req, res) => {
     status: n.status,
     specs: n.specs,
     stats: n.stats,
-    ip: n.ip
+    ip: n.ip,
+    hostedApps: n.hostedApps
   }));
   res.json(safeNodes);
 });
 
 // Envoyer une charge de travail (Deploy)
 app.post('/api/deploy', (req, res) => {
-    const { nodeId, image } = req.body;
+    const { nodeId, config } = req.body;
     
+    // config expects: { image, name, portMapping, envVars, cpuLimit }
+
     const node = nodes.get(nodeId);
-    if (!node || node.status !== 'ONLINE') {
+    if (!node || node.status !== 'ONLINE' || !node.socket) {
         return res.status(404).json({ error: "Node introuvable ou hors ligne" });
     }
 
-    console.log(`⚡ ORDRE DE DÉPLOIEMENT: ${image} -> ${nodeId}`);
+    console.log(`⚡ ORDRE DE DÉPLOIEMENT SUR ${nodeId}:`, config);
 
     // Envoyer la commande via WebSocket
-    node.socket.send(JSON.stringify({
-        type: 'DEPLOY',
-        image: image || 'nginx:alpine'
-    }));
-
-    res.json({ success: true, message: "Ordre envoyé au Zombie" });
+    try {
+      node.socket.send(JSON.stringify({
+          type: 'DEPLOY',
+          payload: config
+      }));
+      // Increment app count
+      node.hostedApps = (node.hostedApps || 0) + 1;
+      
+      res.json({ success: true, message: "Ordre envoyé au Zombie" });
+    } catch (err) {
+      console.error("Erreur d'envoi WebSocket:", err);
+      res.status(500).json({ error: "Echec de l'envoi de la commande" });
+    }
 });
 
-server.listen(8080, () => {
-  console.log('📡 Serveur écoute sur http://localhost:8080');
+// Envoyer une commande de redémarrage (Reboot)
+app.post('/api/reboot', (req, res) => {
+  const { nodeId } = req.body;
+  
+  const node = nodes.get(nodeId);
+  if (!node || node.status !== 'ONLINE' || !node.socket) {
+      return res.status(404).json({ error: "Node introuvable ou hors ligne" });
+  }
+
+  console.log(`🔄 ORDRE DE REDÉMARRAGE: ${nodeId}`);
+
+  // Envoyer la commande via WebSocket
+  try {
+    node.socket.send(JSON.stringify({
+        type: 'REBOOT'
+    }));
+    res.json({ success: true, message: "Signal de redémarrage envoyé" });
+  } catch (err) {
+    console.error("Erreur d'envoi WebSocket:", err);
+    res.status(500).json({ error: "Echec de l'envoi de la commande" });
+  }
+});
+
+server.listen(8080, '0.0.0.0', () => {
+  console.log('📡 Serveur écoute sur http://0.0.0.0:8080');
 });

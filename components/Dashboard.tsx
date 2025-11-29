@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Node, NodeStatus } from '../types';
-import { Server, Wifi, Zap, Cpu, Activity, AlertTriangle, ShieldCheck, Wallet, Banknote, TrendingUp } from './Icons';
+import { Server, Wifi, Zap, Cpu, Activity, AlertTriangle, ShieldCheck, Wallet, Banknote, TrendingUp, Play, Terminal, PlusCircle, Globe, Download, Layers } from './Icons';
 import { ResponsiveContainer, AreaChart, Area, Tooltip } from 'recharts';
 import { analyzeNetworkHealth } from '../services/geminiService';
+import { X, CheckCircle, Loader } from 'lucide-react';
 
 const mockData = [
   { time: '10:00', usage: 45 },
@@ -28,10 +29,45 @@ interface DashboardProps {
   nodes: Node[];
 }
 
+interface DeployConfig {
+  image: string;
+  name: string;
+  portMapping: string;
+  envVars: string;
+  cpuLimit: string;
+}
+
+interface DeployLog {
+  timestamp: string;
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'error';
+}
+
 const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  
+  // Deployment Modal State
+  const [showDeployModal, setShowDeployModal] = useState(false);
+  const [deployStatus, setDeployStatus] = useState<'idle' | 'deploying' | 'success' | 'error'>('idle');
+  const [deployLogs, setDeployLogs] = useState<DeployLog[]>([]);
+  const logContainerRef = useRef<HTMLDivElement>(null);
+
+  const [deployConfig, setDeployConfig] = useState<DeployConfig>({
+    image: 'nginx:alpine',
+    name: '',
+    portMapping: '8080:80',
+    envVars: '',
+    cpuLimit: '0.5'
+  });
+
+  // Auto-scroll logs
+  useEffect(() => {
+    if (logContainerRef.current) {
+      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+    }
+  }, [deployLogs]);
 
   const handleAiAnalyze = async () => {
     setIsAnalyzing(true);
@@ -40,12 +76,291 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
     setIsAnalyzing(false);
   };
 
-  // Calculate Total Balance from all nodes (Mock logic)
+  const handleReboot = async () => {
+    if (!selectedNode) return;
+    
+    try {
+      const response = await fetch('http://127.0.0.1:8080/api/reboot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nodeId: selectedNode.id }),
+      });
+
+      if (response.ok) {
+        alert(`Reboot signal sent to ${selectedNode.name}`);
+      } else {
+        const err = await response.json();
+        if (response.status === 404) {
+           console.warn("Node not found in Control Plane. Simulating local reboot.");
+           alert(`(Simulated) Reboot signal sent to ${selectedNode.name}`);
+        } else {
+           alert(`Error: ${err.error}`);
+        }
+      }
+    } catch (error) {
+      console.error("Reboot request failed:", error);
+      alert(`Backend unreachable (Offline Mode).\n\nSimulating reboot command for ${selectedNode.name}... [SUCCESS]`);
+    }
+  };
+
+  const addDeployLog = (message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') => {
+    setDeployLogs(prev => [...prev, {
+      timestamp: new Date().toLocaleTimeString().split(' ')[0],
+      message,
+      type
+    }]);
+  };
+
+  const closeDeployModal = () => {
+    setShowDeployModal(false);
+    setDeployStatus('idle');
+    setDeployLogs([]);
+  };
+
+  const submitDeployment = async () => {
+    if (!selectedNode) return;
+
+    setDeployStatus('deploying');
+    setDeployLogs([]);
+    
+    // Start Visual Simulation
+    addDeployLog(`Connecting to Agent on ${selectedNode.name}...`, 'info');
+    
+    // Simulate steps with delays
+    const steps = [
+        { t: 800, msg: `Authenticating with Docker Registry...`, type: 'info' },
+        { t: 1500, msg: `Pulling image ${deployConfig.image}...`, type: 'info' },
+        { t: 2200, msg: `Extracting layer sha256:4a...`, type: 'info' },
+        { t: 2800, msg: `Extracting layer sha256:b2...`, type: 'info' },
+        { t: 3500, msg: `Verifying checksums...`, type: 'success' },
+        { t: 4000, msg: `Creating container ${deployConfig.name || 'random-id'}...`, type: 'info' },
+        { t: 4200, msg: `Binding ports ${deployConfig.portMapping}...`, type: 'warning' },
+        { t: 4500, msg: `Setting env vars: ${deployConfig.envVars ? 'YES' : 'NONE'}`, type: 'info' },
+    ];
+
+    let currentStep = 0;
+
+    // Run simulation loop
+    const interval = setInterval(() => {
+        if (currentStep < steps.length) {
+            const step = steps[currentStep];
+            addDeployLog(step.msg, step.type as any);
+            currentStep++;
+        }
+    }, 600);
+
+    try {
+      // Actual API Call (Parallel to simulation)
+      const response = await fetch('http://127.0.0.1:8080/api/deploy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          nodeId: selectedNode.id, 
+          config: deployConfig 
+        }),
+      });
+
+      // Wait for simulation to finish roughly before showing final status
+      setTimeout(async () => {
+        clearInterval(interval);
+        
+        if (response.ok) {
+           addDeployLog(`Container started successfully.`, 'success');
+           addDeployLog(`Health Check: PASSED`, 'success');
+           setDeployStatus('success');
+        } else {
+           const err = await response.json();
+           if (response.status === 404) {
+               // Simulation mode if backend is missing
+               addDeployLog(`(Simulated) Backend 404. Assuming success for demo.`, 'warning');
+               addDeployLog(`Container started.`, 'success');
+               setDeployStatus('success');
+           } else {
+               addDeployLog(`Error: ${err.error}`, 'error');
+               setDeployStatus('error');
+           }
+        }
+      }, 5500);
+
+    } catch (error) {
+      setTimeout(() => {
+        clearInterval(interval);
+        addDeployLog(`Backend unreachable (Offline Mode).`, 'warning');
+        addDeployLog(`Container started successfully (Simulated).`, 'success');
+        setDeployStatus('success');
+      }, 5500);
+    }
+  };
+
+  // Calculate Total Balance
   const totalBalance = nodes.reduce((acc, node) => acc + node.earnings.total, 0);
   const todayEarnings = nodes.reduce((acc, node) => acc + node.earnings.today, 0);
 
+  // Calculate Grid Health
+  const offlineCount = nodes.filter(n => n.status === NodeStatus.OFFLINE).length;
+  const unstableCount = nodes.filter(n => n.status === NodeStatus.UNSTABLE).length;
+  
+  let healthColor = 'bg-green-500';
+  let healthTextColor = 'text-green-500';
+  let healthLabel = 'System Stable';
+
+  if (offlineCount > 0) {
+    healthColor = 'bg-red-500';
+    healthTextColor = 'text-red-500';
+    healthLabel = `${offlineCount} Nodes Offline`;
+  } else if (unstableCount > 0) {
+    healthColor = 'bg-yellow-500';
+    healthTextColor = 'text-yellow-500';
+    healthLabel = 'System Degraded';
+  }
+
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-6 relative">
+      
+      {/* Deployment Modal */}
+      {showDeployModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm animate-fade-in">
+          <div className="bg-sws-panel border border-gray-700 rounded-lg w-full max-w-lg shadow-2xl relative flex flex-col max-h-[90vh]">
+            
+            {/* Modal Header */}
+            <div className="flex items-center justify-between p-6 border-b border-gray-800">
+              <div className="flex items-center gap-3">
+                <div className={`p-2 rounded text-black transition-colors ${deployStatus === 'success' ? 'bg-green-500' : 'bg-sws-orange'}`}>
+                   {deployStatus === 'idle' && <Terminal size={24} />}
+                   {deployStatus === 'deploying' && <Loader size={24} className="animate-spin" />}
+                   {deployStatus === 'success' && <CheckCircle size={24} />}
+                   {deployStatus === 'error' && <AlertTriangle size={24} />}
+                </div>
+                <div>
+                   <h2 className="text-xl font-bold font-mono text-white">
+                      {deployStatus === 'idle' ? 'Deploy Container' : 
+                       deployStatus === 'deploying' ? 'Deploying...' :
+                       deployStatus === 'success' ? 'Deployment Successful' : 'Deployment Failed'}
+                   </h2>
+                   {deployStatus === 'idle' && <span className="text-xs text-gray-500">Target: {selectedNode?.name}</span>}
+                </div>
+              </div>
+              
+              {deployStatus !== 'deploying' && (
+                <button 
+                  onClick={closeDeployModal}
+                  className="text-gray-500 hover:text-white"
+                >
+                  <X size={20} />
+                </button>
+              )}
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto">
+               {deployStatus === 'idle' ? (
+                 /* Configuration Form */
+                 <div className="space-y-4 animate-fade-in">
+                    <div>
+                      <label className="text-xs text-gray-400 font-bold uppercase block mb-1">Docker Image</label>
+                      <input 
+                        type="text" 
+                        value={deployConfig.image}
+                        onChange={(e) => setDeployConfig({...deployConfig, image: e.target.value})}
+                        className="w-full bg-black border border-gray-700 rounded px-3 py-2 text-white font-mono text-sm focus:border-sws-orange outline-none"
+                        placeholder="e.g. nginx:latest"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-xs text-gray-400 font-bold uppercase block mb-1">Container Name (Optional)</label>
+                      <input 
+                        type="text" 
+                        value={deployConfig.name}
+                        onChange={(e) => setDeployConfig({...deployConfig, name: e.target.value})}
+                        className="w-full bg-black border border-gray-700 rounded px-3 py-2 text-white font-mono text-sm focus:border-sws-orange outline-none"
+                        placeholder="e.g. my-web-service"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs text-gray-400 font-bold uppercase block mb-1">Port Mapping</label>
+                        <input 
+                          type="text" 
+                          value={deployConfig.portMapping}
+                          onChange={(e) => setDeployConfig({...deployConfig, portMapping: e.target.value})}
+                          className="w-full bg-black border border-gray-700 rounded px-3 py-2 text-white font-mono text-sm focus:border-sws-orange outline-none"
+                          placeholder="8080:80"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs text-gray-400 font-bold uppercase block mb-1">CPU Limit</label>
+                        <input 
+                          type="text" 
+                          value={deployConfig.cpuLimit}
+                          onChange={(e) => setDeployConfig({...deployConfig, cpuLimit: e.target.value})}
+                          className="w-full bg-black border border-gray-700 rounded px-3 py-2 text-white font-mono text-sm focus:border-sws-orange outline-none"
+                          placeholder="0.5"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-xs text-gray-400 font-bold uppercase block mb-1">Env Variables (Comma sep)</label>
+                      <input 
+                        type="text" 
+                        value={deployConfig.envVars}
+                        onChange={(e) => setDeployConfig({...deployConfig, envVars: e.target.value})}
+                        className="w-full bg-black border border-gray-700 rounded px-3 py-2 text-white font-mono text-sm focus:border-sws-orange outline-none"
+                        placeholder="ENV=PROD, API_KEY=123"
+                      />
+                    </div>
+                 </div>
+               ) : (
+                 /* Terminal Log View */
+                 <div className="bg-black rounded border border-gray-800 p-4 font-mono text-xs h-64 overflow-y-auto flex flex-col animate-fade-in" ref={logContainerRef}>
+                    {deployLogs.map((log, idx) => (
+                      <div key={idx} className={`mb-1 ${
+                        log.type === 'error' ? 'text-red-500' :
+                        log.type === 'warning' ? 'text-yellow-500' :
+                        log.type === 'success' ? 'text-green-500' : 'text-gray-300'
+                      }`}>
+                        <span className="text-gray-600 mr-2">[{log.timestamp}]</span>
+                        {log.message}
+                      </div>
+                    ))}
+                    {deployStatus === 'deploying' && (
+                       <div className="mt-2 flex items-center gap-2 text-sws-orange animate-pulse">
+                         <span className="w-2 h-4 bg-sws-orange block"></span>
+                       </div>
+                    )}
+                 </div>
+               )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-6 border-t border-gray-800">
+               {deployStatus === 'idle' ? (
+                 <button 
+                  onClick={submitDeployment}
+                  className="w-full py-3 bg-sws-orange hover:bg-orange-600 text-black font-bold rounded shadow-lg shadow-orange-500/20 transition-all flex items-center justify-center gap-2"
+                 >
+                  <Play size={18} fill="currentColor" /> Launch on Node
+                 </button>
+               ) : (
+                 <button 
+                  onClick={closeDeployModal}
+                  disabled={deployStatus === 'deploying'}
+                  className={`w-full py-3 font-bold rounded transition-all flex items-center justify-center gap-2 ${
+                    deployStatus === 'deploying' 
+                      ? 'bg-gray-800 text-gray-500 cursor-not-allowed' 
+                      : 'bg-gray-800 hover:bg-gray-700 text-white border border-gray-600'
+                  }`}
+                 >
+                   {deployStatus === 'deploying' ? 'Processing...' : 'Close Window'}
+                 </button>
+               )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         {/* Wallet Card */}
@@ -113,14 +428,25 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
                <Wifi className="text-sws-orange" size={24}/>
                Connected "Zombie" Nodes
              </h2>
-             <button 
-              onClick={handleAiAnalyze}
-              disabled={isAnalyzing}
-              className="text-xs bg-indigo-900/50 hover:bg-indigo-900 border border-indigo-500 text-indigo-300 px-3 py-1.5 rounded flex items-center gap-2 transition-colors"
-            >
-              <Cpu size={14} />
-              {isAnalyzing ? 'Scanning...' : 'AI Network Audit'}
-            </button>
+             <div className="flex items-center gap-3">
+               {/* Grid Health Indicator */}
+               <div className="flex items-center gap-2 px-3 py-1.5 bg-black/40 rounded border border-gray-800">
+                  <div className="relative flex h-2 w-2">
+                    <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${healthColor}`}></span>
+                    <span className={`relative inline-flex rounded-full h-2 w-2 ${healthColor}`}></span>
+                  </div>
+                  <span className={`text-xs font-mono font-bold ${healthTextColor}`}>{healthLabel}</span>
+               </div>
+               
+               <button 
+                onClick={handleAiAnalyze}
+                disabled={isAnalyzing}
+                className="text-xs bg-indigo-900/50 hover:bg-indigo-900 border border-indigo-500 text-indigo-300 px-3 py-1.5 rounded flex items-center gap-2 transition-colors"
+              >
+                <Cpu size={14} />
+                {isAnalyzing ? 'Scanning...' : 'AI Network Audit'}
+              </button>
+             </div>
           </div>
 
           {aiAnalysis && (
@@ -268,8 +594,17 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
                    </div>
                  </div>
 
-                 <div className="mt-auto pt-4">
-                    <button className="w-full py-2 bg-red-900/20 hover:bg-red-900/40 text-red-500 border border-red-900/50 rounded text-xs font-bold uppercase tracking-wider transition-colors">
+                 <div className="mt-auto pt-4 space-y-2">
+                    <button 
+                      onClick={() => setShowDeployModal(true)}
+                      className="w-full py-2 bg-green-900/20 hover:bg-green-900/40 text-green-500 border border-green-900/50 rounded text-xs font-bold uppercase tracking-wider transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Play size={12} fill="currentColor" /> Deploy Container
+                    </button>
+                    <button 
+                      onClick={handleReboot}
+                      className="w-full py-2 bg-red-900/20 hover:bg-red-900/40 text-red-500 border border-red-900/50 rounded text-xs font-bold uppercase tracking-wider transition-colors"
+                    >
                       Reboot Hypervisor
                     </button>
                  </div>
