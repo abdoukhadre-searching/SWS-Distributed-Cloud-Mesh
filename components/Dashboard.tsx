@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Node, NodeStatus } from '../types';
-import { Server, Wifi, Zap, Cpu, Activity, AlertTriangle, ShieldCheck, Wallet, Banknote, TrendingUp, Play, Terminal, PlusCircle, Globe, Download, Layers, X, CheckCircle, Loader, Command, MessageSquare } from './Icons';
+import { Server, Wifi, Zap, Cpu, Activity, AlertTriangle, ShieldCheck, Wallet, Banknote, TrendingUp, Play, Terminal, PlusCircle, Globe, Download, Layers, X, CheckCircle, Loader, Command, MessageSquare, Globe2 } from './Icons';
 import { ResponsiveContainer, AreaChart, Area, Tooltip } from 'recharts';
 import { analyzeNetworkHealth } from '../services/geminiService';
 
@@ -14,18 +14,9 @@ const mockData = [
   { time: '10:30', usage: 60 }
 ];
 
-const earningData = [
-  { day: 'Mon', amount: 3500 },
-  { day: 'Tue', amount: 4200 },
-  { day: 'Wed', amount: 3800 },
-  { day: 'Thu', amount: 5100 },
-  { day: 'Fri', amount: 4900 },
-  { day: 'Sat', amount: 6200 },
-  { day: 'Sun', amount: 5800 }
-];
-
 interface DashboardProps {
   nodes: Node[];
+  onUpdateNode?: (node: Node) => void;
 }
 
 interface DeployConfig {
@@ -42,11 +33,13 @@ interface DeployLog {
   type: 'info' | 'success' | 'warning' | 'error';
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
+const Dashboard: React.FC<DashboardProps> = ({ nodes, onUpdateNode }) => {
   const [selectedNode, setSelectedNode] = useState<Node | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'console'>('overview');
   const [aiAnalysis, setAiAnalysis] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isEditingDomain, setIsEditingDomain] = useState(false);
+  const [newSubdomain, setNewSubdomain] = useState('');
   
   // Terminal State
   const [terminalInput, setTerminalInput] = useState('');
@@ -71,6 +64,14 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
     cpuLimit: '0.5'
   });
 
+  // Effect to update selectedNode when nodes prop changes (e.g. after domain update)
+  useEffect(() => {
+    if (selectedNode) {
+      const updated = nodes.find(n => n.id === selectedNode.id);
+      if (updated) setSelectedNode(updated);
+    }
+  }, [nodes]);
+
   // Auto-scroll logs
   useEffect(() => {
     if (logContainerRef.current) {
@@ -92,6 +93,13 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
     setIsAnalyzing(false);
   };
 
+  const handleSaveDomain = () => {
+      if (selectedNode && newSubdomain && onUpdateNode) {
+          onUpdateNode({ ...selectedNode, subdomain: newSubdomain });
+          setIsEditingDomain(false);
+      }
+  };
+
   const handleTerminalCommand = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       const cmd = terminalInput.trim();
@@ -104,10 +112,12 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
       } else if (cmd === 'status') {
         newLines.push(`[OK] CPU: ${selectedNode?.stats.cpuUsage}% | RAM: ${selectedNode?.stats.ramUsage}%`);
         newLines.push(`[OK] Tunnel Interface: wg0 UP`);
+        newLines.push(`[OK] Public URL: ${selectedNode?.subdomain}.sws.mesh`);
       } else if (cmd === 'docker ps') {
         newLines.push("CONTAINER ID   IMAGE          STATUS");
-        newLines.push("a1b2c3d4e5f6   nginx:alpine   Up 2 hours");
-        newLines.push("9876543210ab   postgres:16    Up 5 days");
+        selectedNode?.hostedApps.forEach((app, i) => {
+            newLines.push(`c${i}82a9b       ${app.name}    Up ${Math.floor(Math.random()*24)} hours`);
+        });
       } else if (cmd.startsWith('ai:')) {
         newLines.push(`[Gemini] Analyzing query "${cmd.substring(3)}"...`);
         newLines.push(`> Based on the logs, the latency spike is due to WiFi interference.`);
@@ -167,6 +177,7 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
     setDeployStatus('deploying');
     setDeployLogs([]);
     addDeployLog(`Connecting to Agent on ${selectedNode.name}...`, 'info');
+    addDeployLog(`Resolving routing for subdomain: ${selectedNode.subdomain}.sws.mesh...`, 'info');
     
     // Simulate steps with delays
     const steps = [
@@ -174,6 +185,7 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
         { t: 1500, msg: `Pulling image ${deployConfig.image}...`, type: 'info' },
         { t: 3500, msg: `Verifying checksums...`, type: 'success' },
         { t: 4000, msg: `Creating container ${deployConfig.name || 'random-id'}...`, type: 'info' },
+        { t: 4500, msg: `Registering wildcard DNS entry...`, type: 'success' },
     ];
 
     let currentStep = 0;
@@ -343,7 +355,10 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
             {nodes.map(node => (
               <div key={node.id} onClick={() => setSelectedNode(node)} className={`cursor-pointer p-4 rounded-lg border transition-all ${selectedNode?.id === node.id ? 'bg-sws-panel border-sws-orange ring-1 ring-sws-orange' : 'bg-sws-panel border-gray-800 hover:border-gray-600'}`}>
                 <div className="flex justify-between items-start mb-3">
-                  <div><div className="font-bold text-white">{node.name}</div><div className="text-xs text-gray-500 font-mono">{node.id}</div></div>
+                  <div>
+                      <div className="font-bold text-white">{node.name}</div>
+                      <div className="text-xs text-sws-orange font-mono">*.{node.subdomain}.sws.mesh</div>
+                  </div>
                   <div className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${node.status === NodeStatus.ONLINE ? 'text-green-400' : 'text-red-400'}`}>{node.status}</div>
                 </div>
                 <div className="grid grid-cols-2 gap-4 text-xs">
@@ -384,6 +399,40 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
                
                {activeTab === 'overview' ? (
                    <div className="p-6 overflow-y-auto space-y-6 flex-1">
+                     
+                     {/* Public Access DNS Section */}
+                     <div className="bg-[#111] p-3 rounded border border-gray-700">
+                        <div className="flex justify-between items-center mb-2">
+                             <div className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase">
+                                <Globe2 size={12}/> Public Access
+                             </div>
+                             {!isEditingDomain ? (
+                                 <button onClick={() => { setIsEditingDomain(true); setNewSubdomain(selectedNode.subdomain); }} className="text-[10px] text-sws-orange hover:underline">Edit Subdomain</button>
+                             ) : (
+                                 <div className="flex gap-2">
+                                     <button onClick={() => setIsEditingDomain(false)} className="text-[10px] text-gray-500">Cancel</button>
+                                     <button onClick={handleSaveDomain} className="text-[10px] text-green-500 font-bold">Save</button>
+                                 </div>
+                             )}
+                        </div>
+                        {isEditingDomain ? (
+                            <div className="flex items-center gap-1">
+                                <input 
+                                    value={newSubdomain}
+                                    onChange={(e) => setNewSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                                    className="bg-black border border-gray-600 text-white text-xs px-2 py-1 rounded w-full outline-none focus:border-sws-orange"
+                                    autoFocus
+                                />
+                                <span className="text-xs text-gray-500">.sws.mesh</span>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs text-gray-500">https://</span>
+                                <span className="font-mono text-sm text-green-400 font-bold">*.{selectedNode.subdomain}.sws.mesh</span>
+                            </div>
+                        )}
+                     </div>
+
                      <div className="flex items-center gap-2 bg-green-900/20 p-2 rounded border border-green-900/50">
                        <div className="bg-green-500 rounded-full p-1"><Banknote size={12} className="text-black"/></div>
                        <div><div className="text-xs text-gray-500">Rate</div><div className="text-sm font-bold text-green-400">{selectedNode.earnings.ratePerHour} FCFA/hr</div></div>
@@ -392,12 +441,23 @@ const Dashboard: React.FC<DashboardProps> = ({ nodes }) => {
                      <div className="h-24 w-full"><ResponsiveContainer width="100%" height="100%"><AreaChart data={mockData}><Area type="monotone" dataKey="usage" stroke="#FF9900" fillOpacity={0.1} fill="#FF9900" /></AreaChart></ResponsiveContainer></div>
 
                      <div>
-                       <label className="text-xs text-gray-500 uppercase font-bold mb-2 block">Services</label>
-                       {[...Array(selectedNode.hostedApps)].map((_, i) => (
-                         <div key={i} className="flex items-center gap-2 text-xs text-gray-300 bg-gray-800/50 p-2 rounded mb-1">
-                            <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div><span>docker-container-{100 + i}</span>
+                       <label className="text-xs text-gray-500 uppercase font-bold mb-2 block">Services ({selectedNode.hostedApps.length})</label>
+                       {selectedNode.hostedApps.length > 0 ? selectedNode.hostedApps.map((app, i) => (
+                         <div key={i} className="flex items-center justify-between text-xs text-gray-300 bg-gray-800/50 p-2 rounded mb-1 group hover:bg-gray-800 transition-colors">
+                            <div className="flex items-center gap-2">
+                                <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse"></div>
+                                <div>
+                                    <div className="font-bold">{app.name}</div>
+                                    <div className="text-[10px] text-gray-500">{app.type} • Port {app.port}</div>
+                                </div>
+                            </div>
+                            <a href={`http://${app.url}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-sws-orange opacity-0 group-hover:opacity-100 transition-opacity">
+                                {app.url} <Globe size={10} />
+                            </a>
                          </div>
-                       ))}
+                       )) : (
+                           <div className="text-xs text-gray-600 italic">No apps deployed yet.</div>
+                       )}
                      </div>
 
                      <div className="mt-auto space-y-2">

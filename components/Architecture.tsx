@@ -11,7 +11,8 @@ import {
   Layers, 
   Box, 
   Zap,
-  Terminal
+  Terminal,
+  Globe2
 } from './Icons';
 
 interface ArchitectureProps {
@@ -36,6 +37,7 @@ const Architecture: React.FC<ArchitectureProps> = ({ nodes }) => {
               <Globe className="text-blue-400 animate-pulse" size={24} />
               <span className="font-mono text-blue-200 font-bold tracking-widest">PUBLIC INTERNET / TRAFFIC ENTRY</span>
            </div>
+           <div className="text-xs text-gray-500 font-mono">*.sws.mesh (Wildcard DNS)</div>
            
            {/* Downward flow lines */}
            <div className="flex justify-center h-12 relative overflow-hidden">
@@ -52,10 +54,11 @@ const Architecture: React.FC<ArchitectureProps> = ({ nodes }) => {
               {/* Load Balancer */}
               <div className="flex flex-col items-center gap-2 group">
                  <div className="p-4 rounded-lg bg-gray-800 border border-gray-600 group-hover:border-sws-orange transition-colors relative">
-                    <ShieldCheck size={32} className="text-green-400" />
+                    <Globe2 size={32} className="text-blue-400" />
                     <div className="absolute -right-1 -top-1 w-3 h-3 bg-green-500 rounded-full animate-ping"></div>
                  </div>
-                 <span className="text-xs font-mono text-gray-400">Global Gateway / WAF</span>
+                 <span className="text-xs font-mono text-gray-400">Reverse Proxy (Caddy/Nginx)</span>
+                 <span className="text-[9px] text-gray-600">Routes *.sws.mesh &rarr; Tunnel ID</span>
               </div>
 
               {/* The Brain */}
@@ -111,7 +114,7 @@ const Architecture: React.FC<ArchitectureProps> = ({ nodes }) => {
                              <Wifi size={14} className={node.network.connectionType === 'WiFi' ? 'text-yellow-500' : 'text-green-500'} />
                              <span className="text-xs font-bold text-gray-300">{node.name}</span>
                           </div>
-                          <span className="text-[10px] font-mono text-gray-500">{node.network.ipAddress}</span>
+                          <span className="text-[10px] font-mono text-sws-orange">*.{node.subdomain}</span>
                        </div>
 
                        <div className="p-4 space-y-4">
@@ -141,16 +144,16 @@ const Architecture: React.FC<ArchitectureProps> = ({ nodes }) => {
 
                              {/* Component: Containers */}
                              <div className="bg-gray-900 border border-gray-700 border-dashed rounded p-2 min-h-[40px] flex flex-wrap gap-2">
-                                {[...Array(node.hostedApps)].map((_, i) => (
+                                {node.hostedApps.map((app, i) => (
                                    <div key={i} className="group/container relative">
                                       <Box size={16} className="text-sws-orange hover:text-white transition-colors cursor-help" />
                                       {/* Tooltip for container */}
-                                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1 bg-black text-[9px] text-white rounded opacity-0 group-hover/container:opacity-100 pointer-events-none whitespace-nowrap border border-gray-700">
-                                         Docker ID: {100+i}
+                                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1 bg-black text-[9px] text-white rounded opacity-0 group-hover/container:opacity-100 pointer-events-none whitespace-nowrap border border-gray-700 z-20">
+                                         {app.url}
                                       </div>
                                    </div>
                                 ))}
-                                {node.hostedApps === 0 && <span className="text-[9px] text-gray-600 italic">Idle...</span>}
+                                {node.hostedApps.length === 0 && <span className="text-[9px] text-gray-600 italic">Idle...</span>}
                              </div>
 
                           </div>

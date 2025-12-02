@@ -32,9 +32,19 @@ export interface EarningsStats {
   lastPayoutDate: string;
 }
 
+export interface DeployedApp {
+  id: string;
+  name: string;
+  type: string;
+  port: number;
+  url: string;
+  status: 'running' | 'stopped';
+}
+
 export interface Node {
   id: string;
   name: string;
+  subdomain: string; // The customizable part: {subdomain}.sws.mesh
   owner: string;
   location: string;
   status: NodeStatus;
@@ -47,7 +57,7 @@ export interface Node {
   stats: ResourceStats;
   network: NetworkStats;
   earnings: EarningsStats;
-  hostedApps: number;
+  hostedApps: DeployedApp[];
 }
 
 export interface InstallLog {
